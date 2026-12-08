@@ -783,7 +783,7 @@
         let selections = {};
         const STORAGE_KEY = 'xv_estefany_mayo2';
         // Cargar desde localStorage
-        try { var _saved = localStorage.getItem(STORAGE_KEY); if (_saved) selections = JSON.parse(_saved); } catch(e) {}
+        try { var _saved = localStorage.getItem(STORAGE_KEY); if (_saved) selections = JSON.parse(_saved); Object.keys(selections).forEach(function(k){ if (k.charAt(0) === "_" || !selections[k] || !selections[k].categories) delete selections[k]; }); } catch(e) {}
         // La selección confirmada tiene prioridad sobre una copia local anterior.
         if (typeof defaultSelections !== 'undefined') selections = Object.assign(selections, defaultSelections);
         delete selections._sync;
@@ -1100,7 +1100,7 @@
     </script>
 
     <script src="js/visitas.js?v=1"></script>
-<script src="js/selector-sb-inline.js?v=3"></script>
+<script src="js/selector-sb-inline.js?v=20261207"></script>
 <script src="js/foro7-footer.js?v=1"></script>
 </body>
 </html>

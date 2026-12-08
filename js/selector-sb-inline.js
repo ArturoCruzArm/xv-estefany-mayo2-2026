@@ -75,11 +75,17 @@
 
             // Merge all datos snapshots from Supabase
             var sb = {};
+            var _remoteClock = 0;
+            rows.forEach(function(row) {
+                if (row.datos && row.datos._sync) _remoteClock = Math.max(_remoteClock, Number(row.datos._sync.clock || 0));
+            });
+            try {
+                var _ck = SB_KEY + '_clock';
+                if (_remoteClock > Number(localStorage.getItem(_ck) || '0')) localStorage.setItem(_ck, String(_remoteClock));
+            } catch(e) {}
             rows.forEach(function(row) {
                 if (row.datos && typeof row.datos === 'object') {
-                    Object.entries(row.datos).forEach(function(e) {
-                        if (e[0].charAt(0) !== '_') sb[e[0]] = e[1];
-                    });
+                    Object.assign(sb, row.datos);
                 }
             });
 
@@ -92,16 +98,16 @@
                 merged = Object.assign({}, sb);
                 Object.entries(local).forEach(function(e) {
                     var s = e[1];
-                    if (e[0].charAt(0) !== '_' && s && ((s.categories && s.categories.length) || s.notes)) merged[e[0]] = s;
+                    if (s && ((s.categories && s.categories.length) || s.notes)) merged[e[0]] = s;
                 });
             }
 
             _syncing = true;
             try {
                 localStorage.setItem(SB_KEY, JSON.stringify(merged));
-                if (typeof selections !== 'undefined') selections = merged;
-                if (typeof renderGallery === 'function') renderGallery();
+                try { var _view = {}; Object.keys(merged).forEach(function(k){ if (k.charAt(0) !== '_' && merged[k] && merged[k].categories) _view[k] = merged[k]; }); selections = _view; } catch(e) {}
                 if (typeof updateStats === 'function') updateStats();
+                if (typeof renderGallery === 'function') renderGallery();
             } finally { _syncing = false; }
 
             if (!isPoll) {
@@ -137,17 +143,20 @@
         document.body.insertBefore(banner, document.body.firstChild);
     }
 
-    // Patch localStorage to detect saves from inline selector
-    var _origSet = localStorage.setItem.bind(localStorage);
-    localStorage.setItem = function(key, value) {
-        _origSet(key, value);
-        if (key === SB_KEY && !_syncing) {
-            clearTimeout(_syncTimer);
-            _syncTimer = setTimeout(function() {
-                try { sbSync(JSON.parse(value)); } catch(e) {}
-            }, 600);
-        }
-    };
+    // Sube cada cambio: envuelve saveSelections() de la pagina
+    // (sobrescribir localStorage.setItem no funciona en Chrome)
+    var _dirty = false;
+    function queueSync() {
+        _dirty = true;
+        clearTimeout(_syncTimer);
+        _syncTimer = setTimeout(function() {
+            try { sbSync(JSON.parse(localStorage.getItem(SB_KEY) || '{}')).then(function(){ _dirty = false; }); } catch(e) {}
+        }, 600);
+    }
+    if (typeof window.saveSelections === 'function') {
+        var _origSave = window.saveSelections;
+        window.saveSelections = function() { _origSave.apply(this, arguments); if (!_syncing) queueSync(); };
+    }
 
     document.addEventListener('DOMContentLoaded', function() {
         sbLoad(false);
@@ -155,8 +164,7 @@
             if (document.hidden) return;
             var open = window.modalOpen ||
                 document.querySelector('.modal[style*="block"],.modal.active,.modal.show,#photoModal[style*="flex"],#photoModal[style*="block"]');
-            if (!open) sbLoad(true);
-        }, 120000); // Disk IO: antes 30 s y aun con pestana oculta
-        document.addEventListener("visibilitychange", function() { if (!document.hidden) sbLoad(true); });
+            if (!document.hidden && !open && !_dirty) sbLoad(true);
+        }, 120000); // Disk IO: antes 30 s
     });
 })();
